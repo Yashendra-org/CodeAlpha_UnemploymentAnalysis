@@ -1,0 +1,8 @@
+# Architecture Notes
+
+- **Live Web App (`src/` + `server.ts` + `api/`):** React 19 + TypeScript + Recharts frontend backed by Express (`server.ts`) with scrypt password hashing, HMAC-signed in-memory Bearer sessions, raw CSV inspection, explicit approval gate, live cleaning, charting, and PNG/CSV/JSON exports.
+- **Vercel Full-Stack Deployment (`vercel.json` + `api/index.mjs` + `api/_server.mjs`):** `npm run build` compiles the Vite SPA into `dist/` and bundles `server.ts` via `esbuild` (`^0.28.0`) into `api/_server.mjs`. `server.ts` dynamically imports `vite` only in non-production local runs and skips `app.listen()` when `VERCEL` is set; `server/authStore.ts` switches persistence to `/tmp/india-labour-observatory-data` on Vercel.
+- **Python CLI (`main.py`):** Reproduces the exact two-stage inspection → OK gate → cleaning → charting → non-causal policy insights workflow using pandas and matplotlib.
+- **Django REST Backend (`backend/`, `analysis_app/`):** Alternative Python backend mirroring the public-read / authenticated-upload / owner-only-approve API design.
+- **ML Pipeline (`ml_src/`, `config.yaml`, `models/`):** Separates raw data (`data/raw/`) from processed features (`data/processed/`) and persisted model artifacts (`models/`).
+- **Verification & Visual Artifacts:** Unit tests live in `tests/analyzer.test.ts` and `tests/test_pipeline.py`; UI preview and walkthrough artifacts are stored in `reports/figures/frontend-preview.png` and `reports/figures/website-walkthrough.webm`.
