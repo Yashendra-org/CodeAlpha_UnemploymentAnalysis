@@ -1,0 +1,6 @@
+{
+  "name": "India Labour Observatory",
+  "description": "Full-stack India unemployment CSV inspection, cleaning, and policy analysis workbench with Python, Django, and ML project scaffolding.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
