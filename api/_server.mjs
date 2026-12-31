@@ -825,106 +825,6 @@ function ensureDirs() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
   if (!fs.existsSync(DATASETS_DIR)) fs.mkdirSync(DATASETS_DIR, { recursive: true });
 }
-function readUsers() {
-  ensureDirs();
-  if (!fs.existsSync(USERS_FILE)) return [];
-  try {
-    const raw = fs.readFileSync(USERS_FILE, "utf8");
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
-}
-function writeUsers(users) {
-  ensureDirs();
-  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), "utf8");
-}
-function hashPassword(password, salt) {
-  const s = salt ?? crypto2.randomBytes(16).toString("hex");
-  const derived = crypto2.scryptSync(password, s, 64).toString("hex");
-  return { hash: derived, salt: s };
-}
-function verifyPassword(password, expectedHash, salt) {
-  const { hash } = hashPassword(password, salt);
-  const a = Buffer.from(hash, "hex");
-  const b = Buffer.from(expectedHash, "hex");
-  if (a.length !== b.length) return false;
-  return crypto2.timingSafeEqual(a, b);
-}
-function createSessionToken(user) {
-  const payload = {
-    sub: user.id,
-    email: user.email,
-    name: user.name,
-    exp: Date.now() + TOKEN_TTL_MS
-  };
-  const encoded = Buffer.from(JSON.stringify(payload), "utf8").toString("base64url");
-  const sig = crypto2.createHmac("sha256", SESSION_SECRET).update(encoded).digest("base64url");
-  return `${encoded}.${sig}`;
-}
-function verifySessionToken(token) {
-  const parts = token.split(".");
-  if (parts.length !== 2) return null;
-  const [encoded, sig] = parts;
-  const expectedSig = crypto2.createHmac("sha256", SESSION_SECRET).update(encoded).digest("base64url");
-  const sigBuf = Buffer.from(sig);
-  const expBuf = Buffer.from(expectedSig);
-  if (sigBuf.length !== expBuf.length || !crypto2.timingSafeEqual(sigBuf, expBuf)) {
-    return null;
-  }
-  try {
-    const payload = JSON.parse(Buffer.from(encoded, "base64url").toString("utf8"));
-    if (!payload || typeof payload.sub !== "string" || typeof payload.exp !== "number") return null;
-    if (Date.now() > payload.exp) return null;
-    const users = readUsers();
-    const user = users.find((u) => u.id === payload.sub);
-    if (!user) return null;
-    return { id: user.id, name: user.name, email: user.email, createdAt: user.createdAt };
-  } catch {
-    return null;
-  }
-}
-function registerUser(name, email, password) {
-  const cleanName = name.trim();
-  const cleanEmail = email.trim().toLowerCase();
-  if (!cleanName || cleanName.length < 2) {
-    throw new Error("Please enter a name with at least 2 characters.");
-  }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-    throw new Error("Please enter a valid email address.");
-  }
-  if (password.length < 8) {
-    throw new Error("Password must be at least 8 characters.");
-  }
-  const users = readUsers();
-  if (users.some((u) => u.email === cleanEmail)) {
-    throw new Error("An account with that email already exists. Please sign in.");
-  }
-  const { hash, salt } = hashPassword(password);
-  const stored = {
-    id: crypto2.randomUUID(),
-    name: cleanName.slice(0, 80),
-    email: cleanEmail,
-    passwordHash: hash,
-    passwordSalt: salt,
-    createdAt: (/* @__PURE__ */ new Date()).toISOString()
-  };
-  users.push(stored);
-  writeUsers(users);
-  const user = { id: stored.id, name: stored.name, email: stored.email, createdAt: stored.createdAt };
-  return { user, token: createSessionToken(user) };
-}
-function loginUser(email, password) {
-  const cleanEmail = email.trim().toLowerCase();
-  const users = readUsers();
-  const found = users.find((u) => u.email === cleanEmail);
-  if (!found || !verifyPassword(password, found.passwordHash, found.passwordSalt)) {
-    throw new Error("Invalid email or password.");
-  }
-  const user = { id: found.id, name: found.name, email: found.email, createdAt: found.createdAt };
-  return { user, token: createSessionToken(user) };
-}
 function datasetFilePath(id) {
   if (!/^[a-f0-9-]{36}$/i.test(id)) {
     throw new Error("Invalid dataset identifier.");
@@ -1103,47 +1003,8 @@ var upload = multer({
     cb(null, true);
   }
 });
-function requireAuth(req, res, next) {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith("Bearer ")) {
-    res.status(401).json({ error: "Authentication required. Please sign in to continue." });
-    return;
-  }
-  const token = header.slice("Bearer ".length).trim();
-  const user = verifySessionToken(token);
-  if (!user) {
-    res.status(401).json({ error: "Your session has expired or is invalid. Please sign in again." });
-    return;
-  }
-  req.user = user;
-  next();
-}
 app.get("/api/health", (_req, res) => {
   res.json({ ok: true });
-});
-app.post("/api/auth/register", (req, res) => {
-  try {
-    const name = typeof req.body?.name === "string" ? req.body.name : "";
-    const email = typeof req.body?.email === "string" ? req.body.email : "";
-    const password = typeof req.body?.password === "string" ? req.body.password : "";
-    const result = registerUser(name, email, password);
-    res.status(201).json(result);
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : "Unable to create account." });
-  }
-});
-app.post("/api/auth/login", (req, res) => {
-  try {
-    const email = typeof req.body?.email === "string" ? req.body.email : "";
-    const password = typeof req.body?.password === "string" ? req.body.password : "";
-    const result = loginUser(email, password);
-    res.json(result);
-  } catch (err) {
-    res.status(401).json({ error: err instanceof Error ? err.message : "Invalid credentials." });
-  }
-});
-app.get("/api/auth/me", requireAuth, (req, res) => {
-  res.json({ user: req.user });
 });
 app.get("/api/datasets", (_req, res) => {
   res.json({ datasets: listDatasets() });
@@ -1158,7 +1019,6 @@ app.get("/api/datasets/:id", (req, res) => {
 });
 app.post(
   "/api/datasets",
-  requireAuth,
   (req, res, next) => {
     upload.array("files", 5)(req, res, (err) => {
       if (err) {
@@ -1189,12 +1049,11 @@ app.post(
         res.status(400).json({ error: "The uploaded CSV file(s) contain no data rows." });
         return;
       }
-      const user = req.user;
       const record = {
         id: crypto3.randomUUID(),
         name: datasetName,
-        ownerId: user.id,
-        ownerName: user.name,
+        ownerId: "public-workspace",
+        ownerName: "Workspace User",
         uploadedAt: (/* @__PURE__ */ new Date()).toISOString(),
         approvedAt: null,
         // Always pause in awaiting_approval so user verifies inspection before analysis runs
@@ -1213,15 +1072,10 @@ app.post(
     }
   }
 );
-app.post("/api/datasets/:id/approve", requireAuth, (req, res) => {
-  const user = req.user;
+app.post("/api/datasets/:id/approve", (req, res) => {
   const rec = getDataset(req.params.id);
   if (!rec) {
     res.status(404).json({ error: "Dataset not found." });
-    return;
-  }
-  if (rec.ownerId !== user.id) {
-    res.status(403).json({ error: "Only the user who uploaded this dataset can approve and analyze it." });
     return;
   }
   try {
@@ -1251,15 +1105,10 @@ app.get("/api/datasets/:id/cleaned.csv", (req, res) => {
     res.status(500).json({ error: "Could not export cleaned CSV." });
   }
 });
-app.delete("/api/datasets/:id", requireAuth, (req, res) => {
-  const user = req.user;
+app.delete("/api/datasets/:id", (req, res) => {
   const rec = getDataset(req.params.id);
   if (!rec) {
     res.status(404).json({ error: "Dataset not found." });
-    return;
-  }
-  if (rec.ownerId !== user.id) {
-    res.status(403).json({ error: "Only the dataset owner can delete this dataset." });
     return;
   }
   deleteDataset(rec.id);

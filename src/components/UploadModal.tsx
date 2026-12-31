@@ -4,13 +4,11 @@ import type { DatasetSummary } from '../types/analysis.ts';
 
 interface UploadModalProps {
   open: boolean;
-  token: string | null;
   onClose: () => void;
   onUploaded: (dataset: DatasetSummary) => void;
-  onRequireAuth: () => void;
 }
 
-export function UploadModal({ open, token, onClose, onUploaded, onRequireAuth }: UploadModalProps) {
+export function UploadModal({ open, onClose, onUploaded }: UploadModalProps) {
   const [name, setName] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [dragOver, setDragOver] = useState(false);
@@ -45,11 +43,6 @@ export function UploadModal({ open, token, onClose, onUploaded, onRequireAuth }:
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!token) {
-      onClose();
-      onRequireAuth();
-      return;
-    }
     if (files.length === 0) {
       setError('Select at least one CSV file to inspect.');
       return;
@@ -66,18 +59,9 @@ export function UploadModal({ open, token, onClose, onUploaded, onRequireAuth }:
 
       const res = await fetch('/api/datasets', {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
         body: formData,
       });
       const data = await res.json();
-      if (res.status === 401) {
-        setUploading(false);
-        onClose();
-        onRequireAuth();
-        return;
-      }
       if (!res.ok) {
         setError(data?.error || 'Could not inspect the uploaded files.');
         setUploading(false);

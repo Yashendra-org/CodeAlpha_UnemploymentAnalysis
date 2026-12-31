@@ -15,24 +15,16 @@ import {
   deleteDataset,
   getDataset,
   listDatasets,
-  loginUser,
-  registerUser,
   saveDataset,
   toDatasetSummary,
-  verifySessionToken,
   type StoredDatasetRecord,
 } from './server/authStore.ts';
 import { listRepoFiles, readRepoFile } from './server/repoCatalog.ts';
-import type { AuthUser } from './src/types/analysis.ts';
 
 dotenv.config();
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
-
-interface AuthedRequest extends Request {
-  user?: AuthUser;
-}
 
 const app = express();
 const PORT = Number(process.env.PORT ?? 3000);
@@ -57,53 +49,9 @@ const upload = multer({
   },
 });
 
-function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
-    res.status(401).json({ error: 'Authentication required. Please sign in to continue.' });
-    return;
-  }
-  const token = header.slice('Bearer '.length).trim();
-  const user = verifySessionToken(token);
-  if (!user) {
-    res.status(401).json({ error: 'Your session has expired or is invalid. Please sign in again.' });
-    return;
-  }
-  req.user = user;
-  next();
-}
-
 // --- Health endpoint ---
 app.get('/api/health', (_req, res) => {
   res.json({ ok: true });
-});
-
-// --- Auth routes ---
-app.post('/api/auth/register', (req, res) => {
-  try {
-    const name = typeof req.body?.name === 'string' ? req.body.name : '';
-    const email = typeof req.body?.email === 'string' ? req.body.email : '';
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const result = registerUser(name, email, password);
-    res.status(201).json(result);
-  } catch (err) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to create account.' });
-  }
-});
-
-app.post('/api/auth/login', (req, res) => {
-  try {
-    const email = typeof req.body?.email === 'string' ? req.body.email : '';
-    const password = typeof req.body?.password === 'string' ? req.body.password : '';
-    const result = loginUser(email, password);
-    res.json(result);
-  } catch (err) {
-    res.status(401).json({ error: err instanceof Error ? err.message : 'Invalid credentials.' });
-  }
-});
-
-app.get('/api/auth/me', requireAuth, (req: AuthedRequest, res) => {
-  res.json({ user: req.user });
 });
 
 // --- Dataset routes (public read, strict sign-in required for upload/approve/delete) ---
@@ -122,8 +70,7 @@ app.get('/api/datasets/:id', (req, res) => {
 
 app.post(
   '/api/datasets',
-  requireAuth,
-  (req: AuthedRequest, res: Response, next: NextFunction) => {
+  (req: Request, res: Response, next: NextFunction) => {
     upload.array('files', 5)(req, res, (err) => {
       if (err) {
         res.status(400).json({ error: err instanceof Error ? err.message : 'File upload failed.' });
@@ -132,7 +79,7 @@ app.post(
       next();
     });
   },
-  (req: AuthedRequest, res: Response) => {
+  (req: Request, res: Response) => {
     try {
       const files = (req.files as Express.Multer.File[] | undefined) ?? [];
       if (files.length === 0) {
@@ -161,12 +108,11 @@ app.post(
         return;
       }
 
-      const user = req.user as AuthUser;
       const record: StoredDatasetRecord = {
         id: crypto.randomUUID(),
         name: datasetName,
-        ownerId: user.id,
-        ownerName: user.name,
+        ownerId: 'public-workspace',
+        ownerName: 'Workspace User',
         uploadedAt: new Date().toISOString(),
         approvedAt: null,
         // Always pause in awaiting_approval so user verifies inspection before analysis runs
@@ -187,15 +133,10 @@ app.post(
   },
 );
 
-app.post('/api/datasets/:id/approve', requireAuth, (req: AuthedRequest, res: Response) => {
-  const user = req.user as AuthUser;
+app.post('/api/datasets/:id/approve', (req: Request, res: Response) => {
   const rec = getDataset(req.params.id);
   if (!rec) {
     res.status(404).json({ error: 'Dataset not found.' });
-    return;
-  }
-  if (rec.ownerId !== user.id) {
-    res.status(403).json({ error: 'Only the user who uploaded this dataset can approve and analyze it.' });
     return;
   }
 
@@ -228,15 +169,10 @@ app.get('/api/datasets/:id/cleaned.csv', (req, res) => {
   }
 });
 
-app.delete('/api/datasets/:id', requireAuth, (req: AuthedRequest, res: Response) => {
-  const user = req.user as AuthUser;
+app.delete('/api/datasets/:id', (req: Request, res: Response) => {
   const rec = getDataset(req.params.id);
   if (!rec) {
     res.status(404).json({ error: 'Dataset not found.' });
-    return;
-  }
-  if (rec.ownerId !== user.id) {
-    res.status(403).json({ error: 'Only the dataset owner can delete this dataset.' });
     return;
   }
   deleteDataset(rec.id);

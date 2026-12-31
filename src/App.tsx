@@ -1,22 +1,16 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { ArrowRight, FileSpreadsheet, Lock, LogOut, Trash2, Upload } from 'lucide-react';
+import { ArrowRight, FileSpreadsheet, Trash2, Upload } from 'lucide-react';
 import { AnalysisView } from './components/AnalysisView.tsx';
-import { AuthModal } from './components/AuthModal.tsx';
 import { InsightsView } from './components/InsightsView.tsx';
 import { InspectionView } from './components/InspectionView.tsx';
 import { RepoExplorerView } from './components/RepoExplorerView.tsx';
 import { UploadModal } from './components/UploadModal.tsx';
-import type { AuthUser, DatasetSummary } from './types/analysis.ts';
+import type { DatasetSummary } from './types/analysis.ts';
 
 type ActiveTab = 'datasets' | 'inspection' | 'analysis' | 'insights' | 'files';
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('datasets');
-  // Session token and user stay strictly in React memory (never persisted in localStorage)
-  const [user, setUser] = useState<AuthUser | null>(null);
-  const [token, setToken] = useState<string | null>(null);
-
-  const [authModalOpen, setAuthModalOpen] = useState(false);
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
 
   const [datasets, setDatasets] = useState<DatasetSummary[]>([]);
@@ -51,22 +45,7 @@ export default function App() {
   const selectedDataset = datasets.find((d) => d.id === selectedId) ?? null;
 
   const handleOpenUpload = () => {
-    if (!user || !token) {
-      setAuthModalOpen(true);
-      return;
-    }
     setUploadModalOpen(true);
-  };
-
-  const handleAuthenticated = (authedUser: AuthUser, accessToken: string) => {
-    setUser(authedUser);
-    setToken(accessToken);
-  };
-
-  const handleSignOut = () => {
-    setUser(null);
-    setToken(null);
-    setUploadModalOpen(false);
   };
 
   const handleUploaded = (dataset: DatasetSummary) => {
@@ -78,24 +57,14 @@ export default function App() {
   };
 
   const handleApproveDataset = async () => {
-    if (!selectedDataset || !token) {
-      setAuthModalOpen(true);
-      return;
-    }
+    if (!selectedDataset) return;
     setApproving(true);
     setApproveError(null);
     try {
       const res = await fetch(`/api/datasets/${selectedDataset.id}/approve`, {
         method: 'POST',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
       });
       const data = await res.json();
-      if (res.status === 401) {
-        setAuthModalOpen(true);
-        return;
-      }
       if (!res.ok) {
         setApproveError(data?.error || 'Could not run analysis on this dataset.');
         return;
@@ -111,17 +80,10 @@ export default function App() {
   };
 
   const handleDeleteDataset = async (id: string) => {
-    if (!token) {
-      setAuthModalOpen(true);
-      return;
-    }
     setDeletingId(id);
     try {
       const res = await fetch(`/api/datasets/${id}`, {
         method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
       });
       if (res.ok) {
         setDatasets((prev) => {
@@ -181,25 +143,14 @@ export default function App() {
 
           {/* Zone 3: 1 primary action */}
           <div className="flex shrink-0 items-center gap-3">
-            {user ? (
-              <button
-                type="button"
-                onClick={handleSignOut}
-                title={`Signed in as ${user.email}`}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-slate-300 bg-white px-3.5 py-2 text-xs font-medium text-slate-800 transition-colors hover:bg-slate-50"
-              >
-                <span className="max-w-[110px] truncate">{user.name}</span>
-                <LogOut className="h-3.5 w-3.5 text-slate-500" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setAuthModalOpen(true)}
-                className="whitespace-nowrap shrink-0 rounded-lg bg-blue-700 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-800"
-              >
-                Sign in
-              </button>
-            )}
+            <button
+              type="button"
+              onClick={handleOpenUpload}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-blue-700 px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-blue-800"
+            >
+              <Upload className="h-3.5 w-3.5" />
+              Upload CSV
+            </button>
           </div>
         </div>
 
@@ -243,8 +194,8 @@ export default function App() {
                   onClick={handleOpenUpload}
                   className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-blue-700 px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-blue-800"
                 >
-                  {user ? <Upload className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                  {user ? 'Add CSV dataset' : 'Sign in to add dataset'}
+                  <Upload className="h-4 w-4" />
+                  Add CSV dataset
                 </button>
                 <button
                   type="button"
@@ -278,7 +229,7 @@ export default function App() {
                       No CSV files uploaded yet
                     </h3>
                     <p className="mt-2 text-sm leading-relaxed text-slate-600">
-                      No attached CSV files were present in the project folder, so no synthetic figures are shown. Sign in to upload your India unemployment CSV file(s) (e.g. containing <span className="font-mono text-xs text-slate-800">Region</span>, <span className="font-mono text-xs text-slate-800">Date</span>, <span className="font-mono text-xs text-slate-800">Estimated Unemployment Rate (%)</span>, <span className="font-mono text-xs text-slate-800">Estimated Employed</span>, and optional <span className="font-mono text-xs text-slate-800">Area</span>).
+                      No attached CSV files were present in the project folder, so no synthetic figures are shown. Upload your India unemployment CSV file(s) (e.g. containing <span className="font-mono text-xs text-slate-800">Region</span>, <span className="font-mono text-xs text-slate-800">Date</span>, <span className="font-mono text-xs text-slate-800">Estimated Unemployment Rate (%)</span>, <span className="font-mono text-xs text-slate-800">Estimated Employed</span>, and optional <span className="font-mono text-xs text-slate-800">Area</span>).
                     </p>
                     <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
                       <button
@@ -286,8 +237,8 @@ export default function App() {
                         onClick={handleOpenUpload}
                         className="inline-flex items-center gap-2 whitespace-nowrap rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-800"
                       >
-                        {user ? <Upload className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                        {user ? 'Upload CSV dataset' : 'Sign in to add dataset'}
+                        <Upload className="h-4 w-4" />
+                        Upload CSV dataset
                       </button>
                       <button
                         type="button"
@@ -316,7 +267,6 @@ export default function App() {
                       <tbody className="divide-y divide-slate-100">
                         {datasets.map((ds) => {
                           const isSelected = ds.id === selectedId;
-                          const isOwner = user !== null && user.id === ds.ownerId;
                           return (
                             <tr
                               key={ds.id}
@@ -373,8 +323,7 @@ export default function App() {
                                       Analyze
                                     </button>
                                   )}
-                                  {isOwner && (
-                                    <button
+                                  <button
                                       type="button"
                                       disabled={deletingId === ds.id}
                                       onClick={() => handleDeleteDataset(ds.id)}
@@ -383,7 +332,6 @@ export default function App() {
                                     >
                                       <Trash2 className="h-3.5 w-3.5" />
                                     </button>
-                                  )}
                                 </div>
                               </td>
                             </tr>
@@ -424,26 +372,24 @@ export default function App() {
           (selectedDataset ? (
             <InspectionView
               dataset={selectedDataset}
-              currentUser={user}
               approving={approving}
               approveError={approveError}
               onApprove={handleApproveDataset}
               onOpenAnalysis={() => setActiveTab('analysis')}
-              onRequireAuth={() => setAuthModalOpen(true)}
             />
           ) : (
             <div className="rounded-xl border border-slate-200 bg-white px-6 py-12 text-center">
               <h2 className="text-lg font-semibold text-slate-900">No dataset selected</h2>
               <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
-                Sign in and upload an India unemployment CSV file to inspect columns, types, missing values, duplicates, and stray spaces.
+                Upload an India unemployment CSV file to inspect columns, types, missing values, duplicates, and stray spaces.
               </p>
               <button
                 type="button"
                 onClick={handleOpenUpload}
                 className="mt-5 inline-flex items-center gap-2 rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white hover:bg-blue-800"
               >
-                {user ? <Upload className="h-4 w-4" /> : <Lock className="h-4 w-4" />}
-                {user ? 'Add CSV dataset' : 'Sign in to add dataset'}
+                <Upload className="h-4 w-4" />
+                Add CSV dataset
               </button>
             </div>
           ))}
@@ -480,23 +426,15 @@ export default function App() {
 
       <footer className="mt-16 border-t border-slate-200 bg-white">
         <div className="mx-auto flex max-w-[1280px] flex-col items-start justify-between gap-2 px-5 py-6 text-xs text-slate-500 sm:flex-row sm:items-center sm:px-8">
-          <span>India Labour Observatory · Dataset uploads require sign-in</span>
+          <span>India Labour Observatory · Open CSV inspection & policy analysis</span>
           <span>Lockdown cutoff reference: 25 March 2020</span>
         </div>
       </footer>
 
-      <AuthModal
-        open={authModalOpen}
-        onClose={() => setAuthModalOpen(false)}
-        onAuthenticated={handleAuthenticated}
-      />
-
       <UploadModal
         open={uploadModalOpen}
-        token={token}
         onClose={() => setUploadModalOpen(false)}
         onUploaded={handleUploaded}
-        onRequireAuth={() => setAuthModalOpen(true)}
       />
     </div>
   );

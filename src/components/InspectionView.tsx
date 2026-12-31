@@ -1,15 +1,13 @@
 import React from 'react';
 import { AlertTriangle, ArrowRight, CheckCircle2 } from 'lucide-react';
-import type { AuthUser, DatasetSummary, FileInspectionReport } from '../types/analysis.ts';
+import type { DatasetSummary, FileInspectionReport } from '../types/analysis.ts';
 
 interface InspectionViewProps {
   dataset: DatasetSummary;
-  currentUser: AuthUser | null;
   approving: boolean;
   approveError: string | null;
   onApprove: () => void;
   onOpenAnalysis: () => void;
-  onRequireAuth: () => void;
 }
 
 function visualizeSpaces(str: string): string {
@@ -258,14 +256,11 @@ function FileInspectionCard({ report }: { report: FileInspectionReport }) {
 
 export function InspectionView({
   dataset,
-  currentUser,
   approving,
   approveError,
   onApprove,
   onOpenAnalysis,
-  onRequireAuth,
 }: InspectionViewProps) {
-  const isOwner = currentUser !== null && currentUser.id === dataset.ownerId;
   const isAnalyzed = dataset.status === 'analyzed';
 
   return (
@@ -296,15 +291,7 @@ export function InspectionView({
               View analysis
               <ArrowRight className="h-4 w-4" />
             </button>
-          ) : !currentUser ? (
-            <button
-              type="button"
-              onClick={onRequireAuth}
-              className="whitespace-nowrap rounded-lg bg-blue-700 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-blue-800"
-            >
-              Sign in to approve
-            </button>
-          ) : isOwner ? (
+          ) : (
             <button
               type="button"
               disabled={approving}
@@ -314,8 +301,6 @@ export function InspectionView({
               {approving ? 'Cleaning & analyzing…' : 'OK — Clean & run analysis'}
               <ArrowRight className="h-4 w-4" />
             </button>
-          ) : (
-            <span className="text-xs text-slate-500">Only {dataset.ownerName} can approve this upload</span>
           )}
         </div>
       </div>
