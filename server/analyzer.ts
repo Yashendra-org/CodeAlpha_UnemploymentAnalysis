@@ -58,8 +58,19 @@ export function parseFlexibleDate(raw: string): string | null {
   const s = raw.trim();
   if (!s) return null;
 
+  // YYYYMMDD (compact format: "20200301")
+  let m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (m) {
+    const year = Number(m[1]);
+    const month = Number(m[2]);
+    const day = Number(m[3]);
+    if (isValidCalendarDate(year, month, day)) {
+      return toIso(year, month, day);
+    }
+  }
+
   // YYYY-MM-DD or YYYY/MM/DD
-  let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
   if (m) {
     const year = Number(m[1]);
     const month = Number(m[2]);

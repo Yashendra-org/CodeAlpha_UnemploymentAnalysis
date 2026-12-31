@@ -10,6 +10,7 @@ import {
 test('parseFlexibleDate handles DD-MM-YYYY and ISO formats', () => {
   assert.equal(parseFlexibleDate('31-05-2019'), '2019-05-31');
   assert.equal(parseFlexibleDate('2020-04-30'), '2020-04-30');
+  assert.equal(parseFlexibleDate('20200301'), '2020-03-01');
   assert.equal(parseFlexibleDate(''), null);
 });
 

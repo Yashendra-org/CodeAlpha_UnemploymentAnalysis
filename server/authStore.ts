@@ -2,7 +2,9 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import type { AnalysisResult, AuthUser, DatasetSummary, FileInspectionReport } from '../src/types/analysis.ts';
-import type { ParsedRawFile } from './analyzer.ts';
+import { inspectRawFile, parseCsvRaw, runFullAnalysis, type ParsedRawFile } from './analyzer.ts';
+const DEFAULT_DATASET_ID = '00000000-0000-4000-8000-000000000001';
+let defaultSeeded = false;
 
 interface StoredUser extends AuthUser {
   passwordHash: string;
@@ -189,6 +191,43 @@ export function saveDataset(rec: StoredDatasetRecord): void {
   fs.writeFileSync(fp, JSON.stringify(rec), 'utf8');
 }
 
+function ensureDefaultDataset(): void {
+  if (defaultSeeded) return;
+  defaultSeeded = true;
+  ensureDirs();
+  const existing = fs.readdirSync(DATASETS_DIR).filter((f) => f.endsWith('.json'));
+  if (existing.length > 0) return;
+
+  const defaultCsvPath = path.resolve(process.cwd(), 'data', 'raw', 'macro_indicators.csv');
+  if (!fs.existsSync(defaultCsvPath)) return;
+
+  try {
+    const text = fs.readFileSync(defaultCsvPath, 'utf8');
+    const parsed = parseCsvRaw('macro_indicators.csv', text, Buffer.byteLength(text, 'utf8'));
+    const inspection = inspectRawFile(parsed);
+    const analysis = runFullAnalysis([parsed]);
+    const now = new Date().toISOString();
+    const record: StoredDatasetRecord = {
+      id: DEFAULT_DATASET_ID,
+      name: 'Macro Indicators (Default Dataset)',
+      ownerId: 'public-workspace',
+      ownerName: 'Default Dataset',
+      uploadedAt: now,
+      approvedAt: now,
+      status: 'analyzed',
+      fileCount: 1,
+      totalRowsRaw: parsed.rows.length,
+      fileNames: ['macro_indicators.csv'],
+      inspections: [inspection],
+      analysis,
+      rawFiles: [parsed],
+    };
+    saveDataset(record);
+  } catch {
+    // ignore if default seed fails
+  }
+}
+
 export function getDataset(id: string): StoredDatasetRecord | null {
   try {
     const fp = datasetFilePath(id);
@@ -212,7 +251,7 @@ export function deleteDataset(id: string): boolean {
 }
 
 export function listDatasets(): DatasetSummary[] {
-  ensureDirs();
+  ensureDefaultDataset();
   const entries = fs.readdirSync(DATASETS_DIR).filter((f) => f.endsWith('.json'));
   const summaries: DatasetSummary[] = [];
   for (const file of entries) {

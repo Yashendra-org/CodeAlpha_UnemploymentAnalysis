@@ -58,7 +58,16 @@ function formatMonthLabel(monthKey) {
 function parseFlexibleDate(raw) {
   const s = raw.trim();
   if (!s) return null;
-  let m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
+  let m = s.match(/^(\d{4})(\d{2})(\d{2})$/);
+  if (m) {
+    const year = Number(m[1]);
+    const month = Number(m[2]);
+    const day = Number(m[3]);
+    if (isValidCalendarDate(year, month, day)) {
+      return toIso(year, month, day);
+    }
+  }
+  m = s.match(/^(\d{4})[-/](\d{1,2})[-/](\d{1,2})$/);
   if (m) {
     const year = Number(m[1]);
     const month = Number(m[2]);
@@ -816,6 +825,8 @@ function generateCleanedCsv(rawFiles) {
 import crypto2 from "crypto";
 import fs from "fs";
 import path from "path";
+var DEFAULT_DATASET_ID = "00000000-0000-4000-8000-000000000001";
+var defaultSeeded = false;
 var DATA_DIR = process.env.VERCEL ? path.join("/tmp", "india-labour-observatory-data") : path.resolve(process.cwd(), ".data");
 var USERS_FILE = path.join(DATA_DIR, "users.json");
 var DATASETS_DIR = path.join(DATA_DIR, "datasets");
@@ -856,6 +867,39 @@ function saveDataset(rec) {
   const fp = datasetFilePath(rec.id);
   fs.writeFileSync(fp, JSON.stringify(rec), "utf8");
 }
+function ensureDefaultDataset() {
+  if (defaultSeeded) return;
+  defaultSeeded = true;
+  ensureDirs();
+  const existing = fs.readdirSync(DATASETS_DIR).filter((f) => f.endsWith(".json"));
+  if (existing.length > 0) return;
+  const defaultCsvPath = path.resolve(process.cwd(), "data", "raw", "macro_indicators.csv");
+  if (!fs.existsSync(defaultCsvPath)) return;
+  try {
+    const text = fs.readFileSync(defaultCsvPath, "utf8");
+    const parsed = parseCsvRaw("macro_indicators.csv", text, Buffer.byteLength(text, "utf8"));
+    const inspection = inspectRawFile(parsed);
+    const analysis = runFullAnalysis([parsed]);
+    const now = (/* @__PURE__ */ new Date()).toISOString();
+    const record = {
+      id: DEFAULT_DATASET_ID,
+      name: "Macro Indicators (Default Dataset)",
+      ownerId: "public-workspace",
+      ownerName: "Default Dataset",
+      uploadedAt: now,
+      approvedAt: now,
+      status: "analyzed",
+      fileCount: 1,
+      totalRowsRaw: parsed.rows.length,
+      fileNames: ["macro_indicators.csv"],
+      inspections: [inspection],
+      analysis,
+      rawFiles: [parsed]
+    };
+    saveDataset(record);
+  } catch {
+  }
+}
 function getDataset(id) {
   try {
     const fp = datasetFilePath(id);
@@ -877,7 +921,7 @@ function deleteDataset(id) {
   }
 }
 function listDatasets() {
-  ensureDirs();
+  ensureDefaultDataset();
   const entries = fs.readdirSync(DATASETS_DIR).filter((f) => f.endsWith(".json"));
   const summaries = [];
   for (const file of entries) {
